@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>M-ZONE: Central de Archivos</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Special+Elite&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+    
+    <style>
+        :root { --paper: #f4ecd8; --ink: #2c2420; --accent: #8b2626; }
+        body { font-family: 'EB Garamond', serif; background-color: #d1c7ac; background-image: url("https://www.transparenttextures.com/patterns/cork-board.png"); color: var(--ink); overflow-x: hidden; }
+        .font-typewriter { font-family: 'Special Elite', cursive; }
+        .font-display { font-family: 'Playfair Display', serif; }
+        
+        .sticky-note { box-shadow: 3px 3px 5px rgba(0,0,0,0.2); transform: rotate(-1deg); padding: 10px; width: 140px; font-size: 10px; position: relative; }
+        .note-yellow { background: #feff9c; }
+        .note-blue { background: #7afaff; }
+        .note-pink { background: #ffb7ce; }
+        .note-green { background: #b7ffb7; }
+
+        .newspaper-border { border: 2px solid var(--ink); border-style: double; background: var(--paper); }
+        .btn-retro { background: var(--ink); color: var(--paper); font-family: 'Special Elite', cursive; padding: 5px 10px; border: 1px solid var(--ink); text-transform: uppercase; font-size: 0.65rem; cursor: pointer; }
+        
+        .row-container { background: rgba(0,0,0,0.08); padding: 15px; border-radius: 8px; border: 1px dashed rgba(0,0,0,0.15); margin-bottom: 25px; }
+        .hidden { display: none !important; }
+        
+        #loading-screen { position: fixed; inset: 0; background: var(--paper); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        
+        input, select, textarea { background: rgba(255,255,255,0.7); border: 1px solid var(--ink); padding: 6px; outline: none; width: 100%; border-radius: 2px; color: black; font-size: 11px; }
+        #reader-frame { width: 100%; height: calc(100vh - 50px); border: none; }
+        
+        .comment-item { border-left: 2px solid var(--accent); padding-left: 8px; margin-bottom: 8px; font-size: 11px; background: rgba(0,0,0,0.03); }
+    </style>
+</head>
+<body>
+
+    <div id="loading-screen">
+        <div class="animate-spin mb-4 text-red-900"><i data-lucide="loader" class="w-8 h-8"></i></div>
+        <p class="font-typewriter uppercase text-[10px]">Sincronizando Archivo Global...</p>
+    </div>
+
+    <header class="max-w-7xl mx-auto px-4 py-6 text-center bg-[#f4ecd8] border-b-4 border-double border-black shadow-lg">
+        <h1 class="font-display text-4xl md:text-7xl font-black italic text-[#8b2626] tracking-tighter mb-2">M-ZONE</h1>
+        
+        <div class="flex flex-wrap justify-center gap-4 font-typewriter text-[9px] uppercase mb-4 font-bold">
+            <button onclick="ui.showView('home')" class="border-b border-black">Archivo</button>
+            <button onclick="checkAuth(() => ui.toggleModal('modal-manhwa', true))" class="border-b border-black">+ Registro</button>
+            <button onclick="ui.showView('requests')" class="border-b border-black">Buzón Sugerencias</button>
+            
+            <div class="relative group">
+                <button class="flex items-center gap-1 border-b border-black"><i data-lucide="music" class="w-3 h-3"></i> Radio</button>
+                <div class="absolute hidden group-hover:flex flex-col bg-white border border-black p-2 z-[100] w-40 text-left shadow-xl top-full left-1/2 -translate-x-1/2">
+                    <button onclick="playMusic('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3')" class="text-[10px] hover:bg-gray-100 p-1">1. Noir Jazz</button>
+                    <button onclick="playMusic('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3')" class="text-[10px] hover:bg-gray-100 p-1">2. Chill Lofi</button>
+                    <label class="text-[10px] cursor-pointer hover:bg-gray-100 p-1 block">
+                        <span>+ Cargar MP3</span>
+                        <input type="file" accept="audio/*" class="hidden" onchange="loadLocalMusic(event)">
+                    </label>
+                    <button onclick="stopMusic()" class="text-red-700 text-[10px] p-1">Silenciar</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="notes-container" class="flex flex-wrap justify-center gap-3 mt-4"></div>
+        <button onclick="checkAuth(addNote)" class="text-[8px] font-typewriter mt-4 opacity-50 hover:opacity-100 border border-dashed border-black px-2 py-1">+ Nota</button>
+
+        <div class="mt-6 flex flex-col md:flex-row justify-center gap-2 px-4">
+            <select id="filter-genre" onchange="applyFilters()" class="font-typewriter text-[10px]">
+                <option value="">Géneros</option>
+                <option>BL</option><option>GL</option><option>Drama</option><option>Terror</option><option>Fantasia</option><option>Accion</option>
+            </select>
+            <input type="text" id="global-search" oninput="applyFilters()" placeholder="BUSCAR..." class="font-typewriter text-[10px] text-center">
+        </div>
+    </header>
+
+    <main id="view-home" class="max-w-7xl mx-auto px-2 py-8"></main>
+
+    <main id="view-requests" class="max-w-2xl mx-auto px-4 py-8 hidden">
+        <div class="newspaper-border p-6">
+            <h2 class="font-display text-3xl text-center mb-6 italic font-black uppercase">Sugerencias</h2>
+            <div class="space-y-4 mb-8">
+                <input type="text" id="req-name" placeholder="TU NOMBRE (Opcional)">
+                <textarea id="req-text" placeholder="¿QUÉ MANHWA FALTA EN EL ARCHIVO?" class="h-24"></textarea>
+                <button onclick="addRequest()" class="btn-retro w-full">Enviar al Archivero</button>
+            </div>
+            <div id="request-list" class="space-y-4 border-t border-black pt-6"></div>
+        </div>
+    </main>
+
+    <div id="view-details" class="max-w-5xl mx-auto px-4 py-8 hidden">
+        <button onclick="ui.showView('home')" class="font-typewriter text-[10px] mb-6 uppercase bg-black text-white px-3 py-1">← Volver</button>
+        <div class="flex flex-col md:grid md:grid-cols-3 gap-6">
+            <div class="newspaper-border p-2">
+                <img id="det-cover" class="w-full grayscale shadow-md mb-2">
+                <div class="flex items-center justify-between px-1">
+                    <button onclick="addLike()" class="flex items-center gap-1 text-red-800 font-bold hover:scale-110 transition-transform">
+                        <i data-lucide="heart" class="w-4 h-4 fill-red-800"></i> <span id="det-likes">0</span>
+                    </button>
+                    <div id="det-status-badge" class="bg-red-900 text-white text-[8px] font-typewriter p-1 uppercase"></div>
+                </div>
+                <button onclick="checkAuth(deleteCurrentManhwa)" class="btn-retro w-full mt-4 !bg-red-900 !text-white !border-none text-[8px]">Borrar Registro</button>
+            </div>
+            <div class="md:col-span-2 space-y-6">
+                <div>
+                    <h2 id="det-title" class="font-display text-3xl font-black italic uppercase leading-tight mb-2"></h2>
+                    <div id="det-tags" class="flex flex-wrap gap-1 mb-4"></div>
+                    <p id="det-desc" class="font-display text-base italic border-l-4 border-red-900 pl-4 py-2 bg-white/30"></p>
+                </div>
+                
+                <div class="newspaper-border p-4">
+                    <h3 class="font-display text-lg font-bold border-b border-black mb-4 uppercase">Capítulos Vinculados</h3>
+                    <div id="chapter-list" class="space-y-2 mb-4"></div>
+                    <button onclick="checkAuth(() => ui.toggleModal('modal-chapter', true))" class="btn-retro w-full">+ Vincular Tomo</button>
+                </div>
+
+                <div class="newspaper-border p-4">
+                    <h3 class="font-display text-lg font-bold border-b border-black mb-4 uppercase">Comentarios</h3>
+                    <div class="flex gap-2 mb-4">
+                        <input type="text" id="com-name" placeholder="NOMBRE" class="w-1/3">
+                        <input type="text" id="com-text" placeholder="AÑADIR COMENTARIO..." class="flex-1">
+                        <button onclick="addComment()" class="btn-retro">Enviar</button>
+                    </div>
+                    <div id="comment-list" class="max-h-48 overflow-y-auto space-y-1"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-manhwa" class="fixed inset-0 bg-black/90 z-[9999] hidden flex items-center justify-center p-2">
+        <div class="bg-[#f4ecd8] border-4 border-double border-black p-6 w-full max-sm shadow-2xl">
+            <h3 class="font-display text-xl text-center uppercase mb-4 italic font-black">Nuevo Registro</h3>
+            <form id="manhwa-form" class="space-y-4 font-typewriter text-[10px]">
+                <input type="text" id="m-title" placeholder="TÍTULO" required class="uppercase">
+                <input type="url" id="m-cover" placeholder="URL PORTADA (Link de imagen)" required>
+                <div class="grid grid-cols-2 gap-2">
+                    <select id="m-row"><option value="1">FILA 1</option><option value="2">FILA 2</option><option value="3">FILA 3</option><option value="4">FILA 4</option><option value="5">FILA 5</option><option value="6">FILA 6</option><option value="7">FILA 7</option><option value="8">FILA 8</option><option value="9">FILA 9</option><option value="10">FILA 10</option></select>
+                    <select id="m-status"><option>En Emisión</option><option>Finalizado</option><option>Pausado</option></select>
+                </div>
+                <div class="p-2 bg-black/5">
+                    <p class="mb-2 font-bold uppercase">Géneros:</p>
+                    <div id="genre-checkboxes" class="grid grid-cols-3 gap-1">
+                        <label><input type="checkbox" value="BL"> BL</label>
+                        <label><input type="checkbox" value="GL"> GL</label>
+                        <label><input type="checkbox" value="Drama"> Drama</label>
+                        <label><input type="checkbox" value="Terror"> Terror</label>
+                        <label><input type="checkbox" value="Fantasia"> Fant</label>
+                        <label><input type="checkbox" value="Accion"> Acc</label>
+                    </div>
+                </div>
+                <textarea id="m-desc" placeholder="SINOPSIS..." required class="h-20"></textarea>
+                <button type="submit" class="btn-retro w-full py-2">Subir al Servidor</button>
+                <button type="button" onclick="ui.toggleModal('modal-manhwa', false)" class="w-full text-[8px] opacity-50 mt-1">Cerrar</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-chapter" class="fixed inset-0 bg-black/90 z-[9999] hidden flex items-center justify-center p-2">
+        <div class="bg-[#f4ecd8] border-2 border-black p-6 w-full max-w-xs">
+            <form id="chapter-form" class="space-y-4 font-typewriter text-[10px]">
+                <input type="text" id="c-num" placeholder="NOMBRE CAP (Ej: Cap 01)" required class="uppercase">
+                <input type="url" id="c-link" placeholder="LINK DE GOOGLE DRIVE" required>
+                <button type="submit" class="btn-retro w-full py-2">Vincular Link</button>
+                <button type="button" onclick="ui.toggleModal('modal-chapter', false)" class="w-full opacity-50 text-[8px]">CANCELAR</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="reader" class="fixed inset-0 z-[10000] bg-black hidden flex-col">
+        <div class="flex items-center justify-between p-2 bg-zinc-900 text-white font-typewriter text-[10px]">
+            <span id="reader-title"></span>
+            <button onclick="ui.closeReader()" class="bg-red-900 px-2 py-1 uppercase">Cerrar X</button>
+        </div>
+        <iframe id="reader-frame" src=""></iframe>
+    </div>
+
+    <audio id="bg-audio" loop></audio>
+
+    <script>
+        const BUCKET_NAME = 'HiSf64hXvcyAHaiC5qyh5U'; 
+        const ADMIN_KEY = '1942';
+        const URL_DATA = `https://kvdb.io/${BUCKET_NAME}/data`;
+
+        let store = { manhwas: [], notes: [], requests: [] };
+        let activeId = null;
+        const audio = document.getElementById('bg-audio');
+
+        function checkAuth(callback) {
+            if (prompt("LLAVE DE ACCESO:") === ADMIN_KEY) callback(); else alert("DENEGADO.");
+        }
+
+        async function load() {
+            const localData = localStorage.getItem('mzone_backup');
+            if(localData) { store = JSON.parse(localData); refresh(); }
+
+            try {
+                const res = await fetch(URL_DATA + '?t=' + Date.now());
+                if (res.ok) {
+                    const cloudData = await res.json();
+                    if(cloudData) {
+                        store = cloudData;
+                        localStorage.setItem('mzone_backup', JSON.stringify(store));
+                    }
+                }
+            } catch (e) { console.warn("Modo Offline."); }
+            
+            document.getElementById('loading-screen').classList.add('hidden');
+            refresh();
+        }
+
+        async function save() {
+            localStorage.setItem('mzone_backup', JSON.stringify(store));
+            refresh();
+            try {
+                await fetch(URL_DATA, { 
+                    method: 'POST', 
+                    body: JSON.stringify(store), 
+                    headers: { 'Content-Type': 'application/json' } 
+                });
+            } catch (e) { console.error("Error sincronización."); }
+        }
+
+        function refresh() {
+            const nCont = document.getElementById('notes-container');
+            nCont.innerHTML = (store.notes || []).map((n, i) => `
+                <div class="sticky-note ${n.color} font-typewriter cursor-pointer" onclick="deleteNote(${i})">${n.text}</div>
+            `).join('');
+            
+            renderStructure();
+            applyFilters();
+            renderRequests();
+            if(activeId) renderDetails();
+            lucide.createIcons();
+        }
+
+        function renderStructure() {
+            const main = document.getElementById('view-home');
+            main.innerHTML = '';
+            for(let i=1; i<=10; i++) {
+                main.innerHTML += `
+                    <section class="row-container" id="sec-row-${i}">
+                        <h2 class="font-typewriter text-[10px] font-black border-b border-black mb-4 uppercase">📂 Archivo Fila 0${i === 10 ? '10' : i}</h2>
+                        <div id="row-${i}" class="grid grid-cols-2 md:grid-cols-5 gap-4"></div>
+                    </section>`;
+            }
+        }
+
+        function applyFilters() {
+            const term = document.getElementById('global-search').value.toLowerCase();
+            const genre = document.getElementById('filter-genre').value;
+            for(let i=1; i<=10; i++) {
+                const row = document.getElementById(`row-${i}`);
+                if(!row) continue;
+                row.innerHTML = '';
+                const filtered = (store.manhwas || []).filter(m => m.row == i && m.title.toLowerCase().includes(term) && (genre === "" || m.genres.includes(genre)));
+                filtered.forEach(m => {
+                    const card = document.createElement('div');
+                    card.className = "newspaper-border p-1 cursor-pointer hover:rotate-1 transition-all bg-white";
+                    card.onclick = () => showDetails(m.id);
+                    card.innerHTML = `<img src="${m.cover}" class="aspect-[2/3] object-cover grayscale mb-1 w-full">
+                        <div class="px-1">
+                            <h4 class="font-display text-[9px] font-bold uppercase truncate">${m.title}</h4>
+                            <div class="flex justify-between text-[7px] font-typewriter opacity-60">
+                                <span>${m.status}</span>
+                                <span>❤ ${m.likes || 0}</span>
+                            </div>
+                        </div>`;
+                    row.appendChild(card);
+                });
+                document.getElementById(`sec-row-${i}`).classList.toggle('hidden', filtered.length === 0);
+            }
+        }
+
+        function showDetails(id) {
+            activeId = id;
+            ui.showView('details');
+            renderDetails();
+        }
+
+        function renderDetails() {
+            const m = store.manhwas.find(x => x.id === activeId);
+            if(!m) return;
+            document.getElementById('det-title').innerText = m.title;
+            document.getElementById('det-cover').src = m.cover;
+            document.getElementById('det-desc').innerText = m.desc;
+            document.getElementById('det-status-badge').innerText = m.status;
+            document.getElementById('det-likes').innerText = m.likes || 0;
+            document.getElementById('det-tags').innerHTML = (m.genres || []).map(g => `<span class="bg-black text-white px-2 py-0.5 text-[8px] uppercase font-typewriter">${g}</span>`).join('');
+            
+            document.getElementById('chapter-list').innerHTML = (m.chapters || []).map(c => `
+                <div onclick="read('${c.num}','${c.link}')" class="flex justify-between p-2 border border-black/10 hover:bg-white text-[10px] font-typewriter cursor-pointer bg-white/40">
+                    <span>${c.num}</span><span class="text-red-900 font-bold">LEER →</span>
+                </div>`).join('') || '<p class="text-[9px] italic opacity-50">Sin tomos.</p>';
+
+            document.getElementById('comment-list').innerHTML = (m.comments || []).map(c => `
+                <div class="comment-item">
+                    <span class="font-bold uppercase text-[8px]">${c.name}:</span> ${c.text}
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // FUNCIONES DE INTERACCION
+        function addLike() {
+            const m = store.manhwas.find(x => x.id === activeId);
+            m.likes = (m.likes || 0) + 1;
+            save();
+        }
+
+        function addComment() {
+            const name = document.getElementById('com-name').value || "Anónimo";
+            const text = document.getElementById('com-text').value;
+            if(!text) return;
+            const m = store.manhwas.find(x => x.id === activeId);
+            if(!m.comments) m.comments = [];
+            m.comments.unshift({ name, text });
+            document.getElementById('com-text').value = '';
+            save();
+        }
+
+        function addRequest() {
+            const name = document.getElementById('req-name').value || "Anónimo";
+            const text = document.getElementById('req-text').value;
+            if(!text) return;
+            if(!store.requests) store.requests = [];
+            store.requests.unshift({ name, text });
+            document.getElementById('req-text').value = '';
+            save();
+            alert("Sugerencia archivada.");
+        }
+
+        function renderRequests() {
+            const list = document.getElementById('request-list');
+            list.innerHTML = (store.requests || []).map((r, i) => `
+                <div class="border-l-4 border-black pl-4 py-2 bg-black/5 relative group">
+                    <p class="text-[9px] font-bold uppercase">${r.name} dice:</p>
+                    <p class="font-display italic text-sm">"${r.text}"</p>
+                    <button onclick="checkAuth(() => { store.requests.splice(${i},1); save(); })" class="absolute right-2 top-2 opacity-0 group-hover:opacity-100 text-[8px] text-red-800">ELIMINAR</button>
+                </div>
+            `).join('') || '<p class="text-center opacity-40 italic">Buzón vacío.</p>';
+        }
+
+        // LOGICA DE DATOS
+        document.getElementById('manhwa-form').onsubmit = (e) => {
+            e.preventDefault();
+            const gens = Array.from(document.querySelectorAll('#genre-checkboxes input:checked')).map(cb => cb.value);
+            store.manhwas.unshift({
+                id: Date.now().toString(), title: document.getElementById('m-title').value,
+                cover: document.getElementById('m-cover').value, row: document.getElementById('m-row').value,
+                status: document.getElementById('m-status').value, genres: gens,
+                desc: document.getElementById('m-desc').value, chapters: [], likes: 0, comments: []
+            });
+            ui.toggleModal('modal-manhwa', false); save(); e.target.reset();
+        };
+
+        document.getElementById('chapter-form').onsubmit = (e) => {
+            e.preventDefault();
+            const m = store.manhwas.find(x => x.id === activeId);
+            m.chapters.push({ num: document.getElementById('c-num').value, link: document.getElementById('c-link').value });
+            save(); ui.toggleModal('modal-chapter', false); e.target.reset();
+        };
+
+        function addNote() {
+            const txt = prompt("NOTA:"); if(!txt) return;
+            const colors = ['note-yellow', 'note-blue', 'note-pink', 'note-green'];
+            if(!store.notes) store.notes = [];
+            store.notes.push({ text: txt, color: colors[Math.floor(Math.random() * colors.length)] });
+            save();
+        }
+
+        function deleteNote(index) { checkAuth(() => { store.notes.splice(index, 1); save(); }); }
+        function deleteCurrentManhwa() { if(confirm("¿BORRAR?")) { store.manhwas = store.manhwas.filter(x => x.id !== activeId); save(); ui.showView('home'); } }
+        function playMusic(src) { audio.src = src; audio.play(); }
+        function stopMusic() { audio.pause(); }
+        function loadLocalMusic(e) { if(e.target.files[0]) playMusic(URL.createObjectURL(e.target.files[0])); }
+
+        function read(num, link) {
+            document.getElementById('reader-title').innerText = num;
+            document.getElementById('reader-frame').src = link.includes('drive.google.com') ? link.replace('/view', '/preview') : link;
+            document.getElementById('reader').classList.remove('hidden').classList.add('flex');
+        }
+
+        window.ui = {
+            toggleModal: (id, show) => document.getElementById(id).classList.toggle('hidden', !show),
+            showView: (v) => {
+                document.getElementById('view-home').classList.toggle('hidden', v !== 'home');
+                document.getElementById('view-details').classList.toggle('hidden', v !== 'details');
+                document.getElementById('view-requests').classList.toggle('hidden', v !== 'requests');
+                if(v === 'home') activeId = null;
+                window.scrollTo(0,0);
+            },
+            closeReader: () => { document.getElementById('reader-frame').src = ''; document.getElementById('reader').classList.add('hidden'); }
+        };
+
+        window.onload = load;
+    </script>
+</body>
+</html>
